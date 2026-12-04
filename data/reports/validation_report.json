@@ -1,0 +1,21 @@
+{
+  "is_valid": true,
+  "errors": [],
+  "warnings": [
+    "قيم مفقودة في: {'TotalCharges': 11}"
+  ],
+  "details": {
+    "n_rows": 7043,
+    "n_columns": 21,
+    "missing_values": {
+      "TotalCharges": 11
+    },
+    "duplicates": {
+      "duplicate_rows": 0,
+      "duplicate_ids": 0
+    },
+    "bad_types": {},
+    "out_of_range": {},
+    "unexpected_values": {}
+  }
+}

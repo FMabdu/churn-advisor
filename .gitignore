@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+logs/
+.pytest_cache/
+.DS_Store
+# البيانات الأصلية الكبيرة لا ترفع (حملوها من Kaggle)
+data/raw/*
+!data/raw/.gitkeep

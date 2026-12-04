@@ -1,0 +1,3 @@
+Group title: Customer Churn Prediction & Retention Offer Advisor
+Use case: Sales
+Brief proposal: A Streamlit application that loads, validates and cleans customer subscription and billing data (Telco Customer Churn, Kaggle), predicts churn risk with a classification model, segments customers with K-Means clustering, and recommends tailored retention offers. It includes EDA dashboards, batch CSV processing and a single-customer simulator.

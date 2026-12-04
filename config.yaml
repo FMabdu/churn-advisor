@@ -1,0 +1,64 @@
+# ============================================================
+# config.yaml - ملف الإعدادات المشترك لكل المجموعة
+# أي شخص يبغى يغير مسار أو قاعدة، يغيرها هنا وليس داخل الكود
+# ============================================================
+
+paths:
+  raw_data: "data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv"
+  sample_data: "data/sample/sample_customers.csv"
+  processed_data: "data/processed/churn_clean.csv"
+  validation_report: "data/reports/validation_report.json"
+  models_dir: "models"
+  log_file: "logs/app.log"
+
+logging:
+  level: "INFO"          # DEBUG / INFO / WARNING / ERROR
+
+dataset:
+  name: "Telco Customer Churn"
+  source_url: "https://www.kaggle.com/datasets/blastchar/telco-customer-churn"
+  license: "Data files © Original Authors"
+  target_column: "Churn"
+  id_column: "customerID"
+
+# الأعمدة المطلوبة ونوعها المتوقع: numeric = رقم, text = نص
+schema:
+  customerID: text
+  gender: text
+  SeniorCitizen: numeric
+  Partner: text
+  Dependents: text
+  tenure: numeric
+  PhoneService: text
+  MultipleLines: text
+  InternetService: text
+  OnlineSecurity: text
+  OnlineBackup: text
+  DeviceProtection: text
+  TechSupport: text
+  StreamingTV: text
+  StreamingMovies: text
+  Contract: text
+  PaperlessBilling: text
+  PaymentMethod: text
+  MonthlyCharges: numeric
+  TotalCharges: numeric
+  Churn: text
+
+# مدى القيم المنطقية للأعمدة الرقمية (null = بدون حد)
+ranges:
+  SeniorCitizen: {min: 0, max: 1}
+  tenure: {min: 0, max: 100}
+  MonthlyCharges: {min: 0, max: 500}
+  TotalCharges: {min: 0, max: null}
+
+# القيم المسموحة للأعمدة النصية المحدودة
+allowed_values:
+  gender: ["Male", "Female"]
+  Partner: ["Yes", "No"]
+  Dependents: ["Yes", "No"]
+  PhoneService: ["Yes", "No"]
+  PaperlessBilling: ["Yes", "No"]
+  InternetService: ["DSL", "Fiber optic", "No"]
+  Contract: ["Month-to-month", "One year", "Two year"]
+  Churn: ["Yes", "No"]

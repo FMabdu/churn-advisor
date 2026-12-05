@@ -59,8 +59,24 @@ def split_data(X, y, test_size=None, random_state=None, config=None):
     )
 
 
+def align_features(model, X):
+    """Align a DataFrame to the columns the model was trained on.
+
+    Extra columns are ignored, the order is fixed, and missing columns raise
+    a clear error. Non-DataFrame input is returned unchanged.
+    """
+    if isinstance(X, pd.DataFrame) and hasattr(model, "feature_names_in_"):
+        expected = list(model.feature_names_in_)
+        missing = [c for c in expected if c not in X.columns]
+        if missing:
+            raise ValueError(f"Missing feature columns: {missing}")
+        return X[expected]
+    return X
+
+
 def evaluate_model(model, X_test, y_test) -> dict:
     """Return accuracy, precision, recall, f1, roc_auc, confusion matrix."""
+    X_test = align_features(model, X_test)
     y_pred = model.predict(X_test)
     y_proba = model.predict_proba(X_test)[:, 1]
     return {
@@ -73,36 +89,58 @@ def evaluate_model(model, X_test, y_test) -> dict:
     }
 
 
-def train_classifier(X, y, model_type=None, config=None):
-    """Train a model and return (model, metrics, X_test, y_test).
-
-    model_type: "logistic" or "random_forest". If None, uses
-    model.default_model from config.yaml. Anything else raises ValueError.
-    y can be Yes/No or 0/1.
-    """
+def _check_model_type(model_type, config=None) -> str:
     cfg = get_section("model", config)
     model_type = model_type or cfg["default_model"]
     if model_type not in MODEL_TYPES:
         raise ValueError(
             f"Unknown model_type '{model_type}'. Use one of {MODEL_TYPES}."
         )
+    return model_type
+
+
+def fit_classifier(X_train, y_train, model_type=None, config=None):
+    """Fit one model on ALREADY SPLIT training data and return it.
+
+    Use this when the train/test split (and the preprocessing) are done
+    outside, which avoids data leakage. Sensitive features listed in
+    model.exclude_features are dropped here.
+    """
+    cfg = get_section("model", config)
+    model_type = _check_model_type(model_type, config)
+    y_train = to_binary_target(y_train)
+    X_train = drop_excluded_features(X_train, config)
+    if model_type == "logistic":
+        model = LogisticRegression(
+            max_iter=cfg["logistic_max_iter"],
+            class_weight="balanced",
+            random_state=cfg["random_state"],
+        )
+    else:  # random_forest
+        model = RandomForestClassifier(
+            n_estimators=cfg["random_forest_trees"],
+            class_weight="balanced",
+            random_state=cfg["random_state"],
+        )
+    model.fit(X_train, y_train)
+    logger.info("Fitted %s on %d rows, %d features",
+                model_type, len(X_train), X_train.shape[1])
+    return model
+
+
+def train_classifier(X, y, model_type=None, config=None):
+    """Split, train and evaluate in one call: (model, metrics, X_test, y_test).
+
+    Convenient for quick experiments. For the final pipeline prefer
+    fit_classifier() with a split made BEFORE preprocessing.
+    y can be Yes/No or 0/1.
+    """
+    model_type = _check_model_type(model_type, config)
     y = to_binary_target(y)
     try:
         X = drop_excluded_features(X, config)
         X_train, X_test, y_train, y_test = split_data(X, y, config=config)
-        if model_type == "logistic":
-            model = LogisticRegression(
-                max_iter=cfg["logistic_max_iter"],
-                class_weight="balanced",
-                random_state=cfg["random_state"],
-            )
-        else:  # random_forest
-            model = RandomForestClassifier(
-                n_estimators=cfg["random_forest_trees"],
-                class_weight="balanced",
-                random_state=cfg["random_state"],
-            )
-        model.fit(X_train, y_train)
+        model = fit_classifier(X_train, y_train, model_type, config)
         metrics = evaluate_model(model, X_test, y_test)
         logger.info("Trained %s | recall=%.3f auc=%.3f",
                     model_type, metrics["recall"], metrics["roc_auc"])
@@ -115,17 +153,9 @@ def train_classifier(X, y, model_type=None, config=None):
 def predict_churn(model, X) -> np.ndarray:
     """Return churn risk scores (between 0 and 1).
 
-    If X is a DataFrame it is aligned to the columns the model was trained on
-    (extra columns are ignored, order is fixed). Missing columns raise a
-    clear error.
+    DataFrames are aligned to the training columns (see align_features).
     """
-    if isinstance(X, pd.DataFrame) and hasattr(model, "feature_names_in_"):
-        expected = list(model.feature_names_in_)
-        missing = [c for c in expected if c not in X.columns]
-        if missing:
-            raise ValueError(f"Missing feature columns: {missing}")
-        X = X[expected]
-    return model.predict_proba(X)[:, 1]
+    return model.predict_proba(align_features(model, X))[:, 1]
 
 
 def get_feature_importance(model, feature_names=None, top_n=10) -> pd.Series:
@@ -153,13 +183,13 @@ def get_coefficients(model, feature_names=None) -> pd.Series:
 
 def plot_confusion_matrix(model, X_test, y_test):
     fig, ax = plt.subplots()
-    ConfusionMatrixDisplay.from_estimator(model, X_test, y_test, ax=ax)
+    ConfusionMatrixDisplay.from_estimator(model, align_features(model, X_test), y_test, ax=ax)
     return fig
 
 
 def plot_roc_curve(model, X_test, y_test):
     fig, ax = plt.subplots()
-    RocCurveDisplay.from_estimator(model, X_test, y_test, ax=ax)
+    RocCurveDisplay.from_estimator(model, align_features(model, X_test), y_test, ax=ax)
     return fig
 
 

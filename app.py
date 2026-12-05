@@ -187,7 +187,77 @@ elif page == "Clustering":
 
 elif page == "Single Customer Simulator":
     st.title("Single Customer Simulator")
-    st.write("A form for one customer will go here.")
+    st.write("Enter the details of one customer to see the churn risk and a suggested offer.")
+
+    allowed = config.get("allowed_values", {})
+    yes_no = ["Yes", "No"]
+
+    with st.form("customer_form"):
+        c1, c2, c3 = st.columns(3)
+
+        with c1:
+            gender = st.selectbox("Gender", allowed.get("gender", ["Male", "Female"]))
+            senior = st.selectbox("Senior citizen", [0, 1],
+                                  format_func=lambda x: "Yes" if x == 1 else "No")
+            partner = st.selectbox("Partner", allowed.get("Partner", yes_no))
+            dependents = st.selectbox("Dependents", allowed.get("Dependents", yes_no))
+            tenure_in = st.number_input("Tenure (months)", min_value=0, max_value=100, value=12)
+
+        with c2:
+            phone = st.selectbox("Phone service", allowed.get("PhoneService", yes_no))
+            multiple = st.selectbox("Multiple lines", ["No", "Yes", "No phone service"])
+            internet = st.selectbox("Internet service",
+                                    allowed.get("InternetService", ["DSL", "Fiber optic", "No"]))
+            security = st.selectbox("Online security", ["No", "Yes", "No internet service"])
+            backup = st.selectbox("Online backup", ["No", "Yes", "No internet service"])
+
+        with c3:
+            protection = st.selectbox("Device protection", ["No", "Yes", "No internet service"])
+            support = st.selectbox("Tech support", ["No", "Yes", "No internet service"])
+            tv = st.selectbox("Streaming TV", ["No", "Yes", "No internet service"])
+            movies = st.selectbox("Streaming movies", ["No", "Yes", "No internet service"])
+            contract = st.selectbox("Contract",
+                                    allowed.get("Contract", ["Month-to-month", "One year", "Two year"]))
+
+        c4, c5, c6 = st.columns(3)
+        with c4:
+            paperless = st.selectbox("Paperless billing", allowed.get("PaperlessBilling", yes_no))
+        with c5:
+            payment = st.selectbox("Payment method", [
+                "Electronic check", "Mailed check",
+                "Bank transfer (automatic)", "Credit card (automatic)",
+            ])
+        with c6:
+            monthly_in = st.number_input("Monthly charges", min_value=0.0, max_value=500.0, value=70.0)
+
+        submitted = st.form_submit_button("Predict churn risk")
+
+    if submitted:
+        customer = {
+            "customerID": "SIMULATED",
+            "gender": gender,
+            "SeniorCitizen": senior,
+            "Partner": partner,
+            "Dependents": dependents,
+            "tenure": tenure_in,
+            "PhoneService": phone,
+            "MultipleLines": multiple,
+            "InternetService": internet,
+            "OnlineSecurity": security,
+            "OnlineBackup": backup,
+            "DeviceProtection": protection,
+            "TechSupport": support,
+            "StreamingTV": tv,
+            "StreamingMovies": movies,
+            "Contract": contract,
+            "PaperlessBilling": paperless,
+            "PaymentMethod": payment,
+            "MonthlyCharges": monthly_in,
+            "TotalCharges": round(monthly_in * tenure_in, 2),
+        }
+        st.session_state["simulated_customer"] = customer
+        st.success("Customer saved. The prediction will appear here once the model is connected.")
+        st.json(customer)
 
 elif page == "Export":
     st.title("Export")

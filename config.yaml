@@ -62,3 +62,50 @@ allowed_values:
   InternetService: ["DSL", "Fiber optic", "No"]
   Contract: ["Month-to-month", "One year", "Two year"]
   Churn: ["Yes", "No"]
+
+model:
+  random_state: 42
+  test_size: 0.2
+  default_model: "logistic"          # "logistic" or "random_forest"
+  logistic_max_iter: 1000
+  random_forest_trees: 200
+  # Sensitive attributes are not used by the model (one-hot columns such as
+  # gender_Male are dropped too). Remove the list items to include them.
+  exclude_features: ["gender", "SeniorCitizen"]
+
+clustering:
+  features: ["tenure", "MonthlyCharges", "TotalCharges"]
+  k: 4
+  k_range: [2, 8]                    # inclusive
+  # Segment names: REVIEW after the final data run (cluster numbers can change).
+  names:
+    0: "New low-spend customers"
+    1: "Loyal high-value customers"
+    2: "Loyal economy customers"
+    3: "New high-spend customers (high risk)"
+
+recommender:
+  high_risk: 0.70                    # score >= this = high risk
+  medium_risk: 0.35                  # score >= this = medium risk
+  high_charges: 80                   # monthly charges considered high
+  new_customer_months: 12            # tenure below this = new customer
+
+# ---------- Preprocessing (Member 2) ----------
+preprocessing:
+  features_data: "data/processed/churn_features.csv"
+  summary_report: "data/reports/processing_summary.json"
+  # عدد أشهر الاشتراك: حدود الفئات (آخر فئة مفتوحة)
+  tenure_bins: [12, 24, 48]
+  service_columns: ["OnlineSecurity", "OnlineBackup", "DeviceProtection",
+                    "TechSupport", "StreamingTV", "StreamingMovies"]
+  # قيم مسموحة إضافية غير المذكورة في allowed_values
+  allowed_values:
+    MultipleLines: ["Yes", "No", "No phone service"]
+    OnlineSecurity: ["Yes", "No", "No internet service"]
+    OnlineBackup: ["Yes", "No", "No internet service"]
+    DeviceProtection: ["Yes", "No", "No internet service"]
+    TechSupport: ["Yes", "No", "No internet service"]
+    StreamingTV: ["Yes", "No", "No internet service"]
+    StreamingMovies: ["Yes", "No", "No internet service"]
+    PaymentMethod: ["Electronic check", "Mailed check",
+                    "Bank transfer (automatic)", "Credit card (automatic)"]

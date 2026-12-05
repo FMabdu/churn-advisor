@@ -2,7 +2,7 @@
 
 **ARTI303 | Group 7 | Churn Advisor**
 
-**Student:** [Your name] | **Member 5 - Streamlit and Integration**
+**Student:** [Jumanah Alsaiari] | **Member 5 - Streamlit and Integration**
 
 ### 1. AI Tool Used
 

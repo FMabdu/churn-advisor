@@ -5,6 +5,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
+import yaml
 
 from src.eda import (
     churn_summary,
@@ -18,7 +19,10 @@ from src.eda import (
 
 @pytest.fixture
 def sample_data():
-    return pd.read_csv("data/sample/sample_customers.csv")
+    with open("config.yaml", "r", encoding="utf-8") as file:
+        config = yaml.safe_load(file)
+
+    return pd.read_csv(config["paths"]["sample_data"])
 
 
 def test_churn_summary(sample_data):

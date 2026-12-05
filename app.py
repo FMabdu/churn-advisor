@@ -192,4 +192,22 @@ elif page == "Single Customer Simulator":
 elif page == "Export":
     st.title("Export")
     require_data()
-    st.write("Download button will go here.")
+
+    results = st.session_state.get("results")
+    if results is not None:
+        export_df = results
+        st.info("Exporting the prediction results.")
+    else:
+        export_df = st.session_state["df"]
+        st.info("No prediction results yet, so this exports the validated uploaded data.")
+
+    st.dataframe(export_df.head(20), use_container_width=True)
+    st.caption(f"{len(export_df)} rows, {export_df.shape[1]} columns")
+
+    csv_bytes = export_df.to_csv(index=False).encode("utf-8")
+    st.download_button(
+        "Download CSV",
+        data=csv_bytes,
+        file_name="churn_results.csv",
+        mime="text/csv",
+    )

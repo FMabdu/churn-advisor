@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
 from src.load_data import DataLoadError, load_config, load_data
@@ -140,7 +141,39 @@ if page == "Upload CSV":
 elif page == "Dashboard":
     st.title("Dashboard")
     require_data()
-    st.write("Charts will go here.")
+    df = st.session_state["df"]
+    target = config["dataset"]["target_column"]
+    id_col = config["dataset"]["id_column"]
+
+    is_churn = df[target].astype(str).str.strip().eq("Yes")
+    tenure = pd.to_numeric(df["tenure"], errors="coerce")
+    monthly = pd.to_numeric(df["MonthlyCharges"], errors="coerce")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Customers", len(df))
+    c2.metric("Churn rate", f"{is_churn.mean() * 100:.1f}%")
+    c3.metric("Avg tenure (months)", f"{tenure.mean():.1f}")
+    c4.metric("Avg monthly charges", f"{monthly.mean():.1f}")
+
+    st.subheader("Churn vs. no churn")
+    st.bar_chart(is_churn.map({True: "Churn", False: "Stayed"}).value_counts())
+
+    st.subheader("Churn rate by category")
+    text_cols = [
+        c for c, kind in config["schema"].items()
+        if kind == "text" and c not in (id_col, target) and c in df.columns
+    ]
+    chosen = st.selectbox("Choose a column", text_cols,
+                          index=text_cols.index("Contract") if "Contract" in text_cols else 0)
+    rate = is_churn.groupby(df[chosen]).mean() * 100
+    st.bar_chart(rate)
+    st.caption("Percentage of customers who churned in each group.")
+
+    st.subheader("Churn rate by tenure")
+    bins = pd.cut(tenure, [-1, 12, 24, 48, 72, 1000],
+                  labels=["0-12", "13-24", "25-48", "49-72", "73+"])
+    st.bar_chart(is_churn.groupby(bins, observed=False).mean() * 100)
+    st.caption("Months with the company. New customers usually churn more.")
 
 elif page == "Churn Prediction":
     st.title("Churn Prediction")

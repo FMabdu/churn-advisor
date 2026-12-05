@@ -3,6 +3,9 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from src.app_pipeline import score_customers, train_artifacts
+from src.classification import get_feature_importance, plot_confusion_matrix, plot_roc_curve
+from src.clustering import plot_clusters, profile_clusters
 from src.load_data import DataLoadError, load_config, load_data
 from src.logger import get_logger, setup_logging
 from src.validation import validate_data
@@ -46,10 +49,40 @@ def require_data():
         st.stop()
 
 
+@st.cache_resource(show_spinner="Training the model (first time only)...")
+def get_artifacts() -> dict:
+    return train_artifacts(config)
+
+
+def load_artifacts() -> dict:
+    try:
+        return get_artifacts()
+    except Exception as exc:
+        logger.exception("Training failed")
+        st.error(f"❌ Could not prepare the model: {exc}")
+        st.stop()
+
+
+def get_results():
+    """Score the uploaded data once and keep it in session_state."""
+    if "results" not in st.session_state:
+        artifacts = load_artifacts()
+        try:
+            with st.spinner("Running the model..."):
+                st.session_state["results"] = score_customers(
+                    st.session_state["df"], artifacts, config
+                )
+        except Exception as exc:
+            logger.exception("Scoring failed")
+            st.error(f"❌ Could not run the model on this file: {exc}")
+            st.stop()
+    return st.session_state["results"]
+
+
 def process_source(source, name: str) -> None:
     """Load + validate a CSV source and store the result in session_state."""
     # Clear old data so a bad file never leaves stale results on other pages
-    for key in ("df", "validation_report", "file_name"):
+    for key in ("df", "validation_report", "file_name", "results"):
         st.session_state.pop(key, None)
 
     try:
@@ -96,7 +129,7 @@ def process_source(source, name: str) -> None:
         st.json(report["details"])
 
     st.subheader("Data preview")
-    st.dataframe(df.head(20), use_container_width=True)
+    st.dataframe(df.head(20), width="stretch")
 
 
 # ---------------- Sidebar ----------------
@@ -178,13 +211,86 @@ elif page == "Dashboard":
 elif page == "Churn Prediction":
     st.title("Churn Prediction")
     require_data()
-    st.write("Predictions and retention recommendations will go here.")
+    artifacts = load_artifacts()
+    results = get_results()
+    id_col = config["dataset"]["id_column"]
+
+    excluded = ", ".join(config["model"].get("exclude_features", []))
+    st.info(
+        f"Fairness: the model does not use these sensitive attributes: {excluded}. "
+        "They also play no role in the retention offers."
+    )
+
+    levels = results["risk_level"].value_counts().reindex(
+        ["high", "medium", "low"], fill_value=0
+    )
+    c1, c2, c3 = st.columns(3)
+    c1.metric("High risk", int(levels["high"]))
+    c2.metric("Medium risk", int(levels["medium"]))
+    c3.metric("Low risk", int(levels["low"]))
+    st.bar_chart(levels)
+
+    st.subheader("Customers and recommended offers")
+    wanted = [id_col, "churn_probability", "risk_level", "cluster_name",
+              "Contract", "tenure", "MonthlyCharges", "recommended_offer"]
+    show = [c for c in wanted if c in results.columns]
+    st.dataframe(
+        results.sort_values("churn_probability", ascending=False)[show],
+        width="stretch",
+    )
+
+    st.subheader("Model quality (held-out test set)")
+    st.caption(
+        f"Trained on {artifacts['training_source']}: "
+        f"{artifacts['n_train']} training rows, {artifacts['n_test']} test rows."
+    )
+    m = artifacts["metrics"]
+    cols = st.columns(5)
+    for col, key in zip(cols, ["accuracy", "precision", "recall", "f1", "roc_auc"]):
+        col.metric(key.replace("_", " ").upper(), f"{m[key]:.2f}")
+
+    left, right = st.columns(2)
+    with left:
+        st.pyplot(plot_confusion_matrix(artifacts["model"], artifacts["F_test"], artifacts["y_test"]))
+    with right:
+        st.pyplot(plot_roc_curve(artifacts["model"], artifacts["F_test"], artifacts["y_test"]))
+
+    st.subheader("Most influential features")
+    st.bar_chart(get_feature_importance(artifacts["model"], top_n=10))
+    st.caption(
+        "Limitations: the model learns from one historical dataset, so scores are "
+        "estimates, not certainties. Offers are rule-based suggestions."
+    )
 
 elif page == "Clustering":
     st.title("Clustering")
     require_data()
-    st.write("Customer segments will go here.")
+    results = get_results()
 
+    try:
+        profile = profile_clusters(results, config=config)
+    except ValueError:  # Churn column has unreadable values
+        profile = profile_clusters(results, churn_col="__none__", config=config)
+    profile["avg_predicted_risk"] = results.groupby("cluster")["churn_probability"].mean().round(3)
+    names = config["clustering"].get("names") or {}
+    profile.insert(0, "segment", [names.get(int(i), f"Cluster {int(i)}") for i in profile.index])
+
+    st.subheader("Segment profiles")
+    st.dataframe(profile, width="stretch")
+    st.caption(
+        "Segment names come from config.yaml. Check that each name fits its "
+        "row (tenure, charges, churn rate), because cluster numbers can change."
+    )
+
+    st.subheader("Customers per segment")
+    st.bar_chart(profile["size"])
+
+    st.subheader("Segments by tenure and monthly charges")
+    fig = plot_clusters(results)
+    fig.set_size_inches(6, 4)
+    left, _ = st.columns([1, 1])
+    with left:
+        st.pyplot(fig)
 elif page == "Single Customer Simulator":
     st.title("Single Customer Simulator")
     st.write("Enter the details of one customer to see the churn risk and a suggested offer.")
@@ -256,8 +362,23 @@ elif page == "Single Customer Simulator":
             "TotalCharges": round(monthly_in * tenure_in, 2),
         }
         st.session_state["simulated_customer"] = customer
-        st.success("Customer saved. The prediction will appear here once the model is connected.")
-        st.json(customer)
+        artifacts = load_artifacts()
+        try:
+            one = score_customers(pd.DataFrame([customer]), artifacts, config).iloc[0]
+        except Exception as exc:
+            logger.exception("Simulator failed")
+            st.error(f"❌ Could not score this customer: {exc}")
+            st.stop()
+
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Churn probability", f"{one['churn_probability'] * 100:.1f}%")
+        c2.metric("Risk level", str(one["risk_level"]).capitalize())
+        c3.metric("Segment", str(one.get("cluster_name", f"Cluster {int(one['cluster'])}")))
+        st.progress(float(one["churn_probability"]))
+        st.subheader("Recommended offer")
+        st.info(one["recommended_offer"])
+        with st.expander("Customer data used"):
+            st.json(customer)
 
 elif page == "Export":
     st.title("Export")
@@ -271,7 +392,7 @@ elif page == "Export":
         export_df = st.session_state["df"]
         st.info("No prediction results yet, so this exports the validated uploaded data.")
 
-    st.dataframe(export_df.head(20), use_container_width=True)
+    st.dataframe(export_df.head(20), width="stretch")
     st.caption(f"{len(export_df)} rows, {export_df.shape[1]} columns")
 
     csv_bytes = export_df.to_csv(index=False).encode("utf-8")

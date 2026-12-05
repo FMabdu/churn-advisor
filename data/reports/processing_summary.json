@@ -1,0 +1,17 @@
+{
+  "rows_before": 7043,
+  "rows_after": 7043,
+  "columns_before": 21,
+  "columns_after_cleaning": 23,
+  "encoded_feature_columns": 45,
+  "missing_before": {
+    "TotalCharges": 11
+  },
+  "missing_after_cleaning": 0,
+  "exact_duplicates_before": 0,
+  "same_values_different_id": 22,
+  "new_columns": [
+    "num_services",
+    "tenure_group"
+  ]
+}
